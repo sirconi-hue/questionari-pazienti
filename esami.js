@@ -8,7 +8,15 @@
   "use strict";
   const C = window.CONFIG_QUESTIONARI;
   const contenuto = document.getElementById("contenuto");
-  const token = decodeURIComponent((location.hash || "").slice(1)).split("/")[0];
+  // codice breve del link (12 caratteri): verso l'archivio esterno si usa la sua impronta SHA-256; i codici lunghi
+  // dei link di prima si usano come sono
+  let token = decodeURIComponent((location.hash || "").slice(1)).split("/")[0];
+  async function impronta(t) {
+    const h = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(t)));
+    return Array.from(h, b => b.toString(16).padStart(2, "0")).join("");
+  }
+  // link di condivisione che il gestionale sa scaricare da solo
+  const SERVIZI_LINK = /^(?:[a-z0-9-]+\.)*(?:wetransfer\.com|we\.tl|dropbox\.com|drive\.google\.com|docs\.google\.com)$/i;
   const PEZZO = C.pezzoDicom || 16 * 1024 * 1024, MAX_TOTALE = 750000000, MAX_VOCI = 65000;
   const MAX_FILE = 40, MAX_FILE_BYTE = 50 * 1024 * 1024;
 
@@ -54,26 +62,30 @@
   const eDocumento = f => /^(image\/|application\/pdf)/.test(f.type || "") || /\.(pdf|jpe?g|png|heic|heif|webp)$/i.test(f.name);
   const pulito = n => (n || "file").replace(/[^A-Za-z0-9._-]/g, "_").slice(-80);
 
-  // S = scelta corrente: { zip, dicom: [File], documenti: [File], ignorati }
+  // S = scelta corrente: { zip, dicom: [File], documenti: [File], ignorati, link }
   function analizza(S) {
     if (S.zip && (S.dicom.length || S.documenti.length)) throw new Error("Il file ZIP va inviato da solo: invialo, poi manda gli altri file con un secondo invio.");
+    if (S.zip && S.link) throw new Error("Il file ZIP va inviato da solo: invia prima il file, poi il link con un secondo invio.");
     if (S.zip) {
-      if (S.zip.size > MAX_TOTALE) throw new Error("Il file supera 750 MB: porta il CD in visita o chiedi allo studio un altro modo.");
+      if (S.zip.size > MAX_TOTALE) throw new Error("Il file supera 750 MB: invia invece il link di WeTransfer (o Dropbox, Google Drive) qui sotto, oppure porta il CD in visita.");
       return { zip: S.zip, byte: S.zip.size, n_dicom: 0, descrizione: `${S.zip.name} (${mb(S.zip.size)})` };
     }
-    if (!S.dicom.length && !S.documenti.length) return null;
+    if (!S.dicom.length && !S.documenti.length && !S.link) return null;
     if (S.documenti.length > MAX_FILE) throw new Error(`Al massimo ${MAX_FILE} referti o foto per invio.`);
     const grande = S.documenti.find(f => f.size > MAX_FILE_BYTE);
     if (grande) throw new Error(`«${grande.name}» è troppo grande (massimo 50 MB).`);
     const voci = [...S.dicom.slice(0, MAX_VOCI).map((f, i) => [f, "D" + String(i).padStart(5, "0") + "_" + pulito(f.name)]),
                   ...S.documenti.map((f, i) => [f, "F" + String(i).padStart(3, "0") + "_" + pulito(f.name)])]
       .map(([f, nome]) => ({ f, nome: new TextEncoder().encode(nome) }));
+    if (S.link) voci.push({ f: new Blob([S.link + "\n"], { type: "text/plain" }), nome: new TextEncoder().encode("L000_link.txt") });
     const byte = voci.reduce((t, v) => t + 30 + v.nome.length + v.f.size + 46 + v.nome.length, 22);
-    if (byte > MAX_TOTALE) throw new Error("I file superano 750 MB: porta il CD in visita o invia meno immagini.");
+    if (byte > MAX_TOTALE) throw new Error("I file superano 750 MB: invia invece il link di WeTransfer (o Dropbox, Google Drive) qui sotto, oppure porta il CD in visita.");
     const parti = [];
     if (S.dicom.length) parti.push(`${S.dicom.length} immagini DICOM`);
     if (S.documenti.length) parti.push(`${S.documenti.length} ${S.documenti.length === 1 ? "referto o foto" : "referti o foto"}`);
-    return { voci, byte, n_dicom: S.dicom.length, descrizione: parti.join(" e ") + ` (${mb(byte)})` };
+    if (S.link) parti.push("il link per scaricare l'esame");
+    return { voci, byte, n_dicom: S.dicom.length, link: S.link || "",
+             descrizione: parti.join(" e ") + (S.dicom.length || S.documenti.length ? ` (${mb(byte)})` : "") };
   }
 
   // archivio ZIP senza compressione, generato un file alla volta
@@ -160,7 +172,7 @@
     }
     const manifesto = { v: 1, gruppo: I.gruppo, k: b64(I.chiavi.k), m: b64(I.chiavi.m), nonce: b64(I.chiavi.nonce),
       byte: I.analisi.byte, pezzo: PEZZO, pezzi: I.pezzi, esame: I.esame, descrizione: I.descrizione, nota: I.nota,
-      zip_originale: !!I.analisi.zip, n_dicom: I.analisi.n_dicom,
+      zip_originale: !!I.analisi.zip, n_dicom: I.analisi.n_dicom, link: I.analisi.link || "",
       file: I.analisi.zip ? [{ nome: I.analisi.zip.name, byte: I.analisi.zip.size }]
                           : I.analisi.voci.filter(v => v.nome[0] === 70).map(v => ({ nome: v.f.name, byte: v.f.size })) };   // 70 = «F»
     const esito = await rpc("esami_consegna", { p_token: token, p_gruppo: I.gruppo, p_manifesto: await cifraJson(chiaveStudio, manifesto) });
@@ -172,7 +184,7 @@
     const def = dati.definizione || {};
     document.getElementById("studio").textContent = def.studio || "";
     const esami = def.esami || [];
-    const S = { zip: null, dicom: [], documenti: [], ignorati: 0 };
+    const S = { zip: null, dicom: [], documenti: [], ignorati: 0, link: "" };
     let analisi = null, inCorso = null;
     const esito = el("p", { class: "tenue" }), avviso = el("p", { class: "errore", hidden: true });
     const quale = el("select", { "aria-label": "Esame" }, esami.map((t, i) => el("option", { value: String(i), testo: t })),
@@ -181,6 +193,21 @@
     const campoDescr = el("label", { class: "campo", hidden: esami.length > 0 }, el("span", { testo: "Di quale esame si tratta?" }), descrizione);
     quale.addEventListener("change", () => { campoDescr.hidden = quale.value !== "-1"; });
     const nota = el("textarea", { rows: "2", maxlength: "1000", placeholder: "Facoltativo" });
+    const link = el("input", { type: "url", maxlength: "500", inputmode: "url", autocomplete: "off",
+                               placeholder: "https://we.tl/…  oppure Dropbox, Google Drive" });
+    function leggiLink() {
+      const t = link.value.trim();
+      if (!t) return "";
+      let u;
+      try { u = new URL(t); } catch (e) { throw new Error("Il link non è valido: copialo per intero, deve iniziare con https://"); }
+      if (u.protocol !== "https:") throw new Error("Il link deve iniziare con https://");
+      return u.href;
+    }
+    link.addEventListener("change", () => {
+      avviso.hidden = true;
+      try { S.link = leggiLink(); } catch (e) { S.link = ""; avviso.textContent = e.message; avviso.hidden = false; }
+      aggiorna();
+    });
 
     async function aggiungi(files) {
       avviso.hidden = true; esito.textContent = "Controllo dei file…";
@@ -206,13 +233,14 @@
       accept: ".zip,.dcm,.pdf,.jpg,.jpeg,.png,.heic,.heif,application/zip,application/dicom,application/pdf,image/*",
       onchange: ev => { aggiungi(ev.target.files); ev.target.value = ""; } });
     const ricomincia = el("button", { type: "button", class: "piccolo", hidden: true, testo: "Togli i file scelti",
-      onclick: () => { Object.assign(S, { zip: null, dicom: [], documenti: [], ignorati: 0 }); inCorso = null; aggiorna(); } });
+      onclick: () => { Object.assign(S, { zip: null, dicom: [], documenti: [], ignorati: 0, link: "" }); link.value = ""; inCorso = null; aggiorna(); } });
     const barra = el("div", { class: "avanzamento", hidden: true }, el("span"));
     const stato = el("p", { class: "stato-invio", hidden: true });
-    const pulsante = el("button", { type: "button", testo: "Invia allo studio" });
+    const pulsante = el("button", { type: "button", testo: "Invia al medico" });
     pulsante.addEventListener("click", async () => {
       avviso.hidden = true;
-      if (!analisi) { avviso.textContent = "Scegli prima i file da inviare."; avviso.hidden = false; return; }
+      try { S.link = leggiLink(); aggiorna(); } catch (e) { avviso.textContent = e.message; avviso.hidden = false; link.focus(); return; }
+      if (!analisi) { avviso.textContent = "Scegli prima i file da inviare oppure incolla il link per scaricarli."; avviso.hidden = false; return; }
       if (quale.value === "-1" && !descrizione.value.trim()) { avviso.textContent = "Indica di quale esame si tratta."; avviso.hidden = false; descrizione.focus(); return; }
       if (!inCorso || inCorso.analisi !== analisi) inCorso = { analisi };
       Object.assign(inCorso, { esame: Number(quale.value), descrizione: quale.value === "-1" ? descrizione.value.trim() : "", nota: nota.value.trim() });
@@ -223,7 +251,9 @@
           stato.textContent = `Invio in corso: ${Math.round(f * 100)}% — tieni aperta questa pagina…`; });
         const nome = quale.value === "-1" ? inCorso.descrizione : esami[Number(quale.value)];
         contenuto.replaceChildren(el("div", { class: "fine" },
-          el("p", { testo: `Grazie! ${nome ? "«" + nome + "»" : "L'esame"} è stato inviato allo studio.` }),
+          el("p", { testo: `Grazie! ${nome ? "«" + nome + "»" : "L'esame"} è stato inviato al medico.` }),
+          inCorso.analisi.link && !SERVIZI_LINK.test(new URL(inCorso.analisi.link).hostname)
+            ? el("p", { class: "tenue", testo: "Il medico aprirà il link: se richiede una password o un codice, comunicaglielo." }) : null,
           el("p", { class: "tenue", testo: "I file sono cifrati: li può leggere solo lo studio, che li riceve appena il suo computer è acceso." }),
           el("button", { type: "button", class: "secondario", testo: "Invia un altro esame", onclick: () => modulo(dati) })));
         window.scrollTo(0, 0);
@@ -243,6 +273,9 @@
         el("p", { class: "tenue", testo: "Dal computer: inserisci il CD e scegli la cartella (di solito «DICOM»). Dal telefono: scegli il file ZIP ricevuto dal centro, il PDF del referto o la foto. Fino a 750 MB." }),
         el("label", { class: "pulsante-file" }, cartella, "💿 Scegli la cartella del CD"),
         el("label", { class: "pulsante-file" }, singoli, "🗂 Scegli file ZIP, PDF o foto"),
+        el("label", { class: "campo campo-link" },
+          el("span", { testo: "🔗 Oppure incolla il link per scaricare l'esame" }), link,
+          el("small", { class: "tenue", testo: "Il link ricevuto dal centro o un tuo invio con WeTransfer, Dropbox o Google Drive. Il link non deve essere già scaduto." })),
         esito, ricomincia),
       el("label", { class: "campo" }, el("span", { testo: "Note per il medico" }), nota),
       avviso, barra, stato, pulsante,
@@ -254,6 +287,7 @@
     if (!token) return messaggio("Link incompleto: aprilo per intero o inquadra di nuovo il codice QR sul foglio della visita.");
     if (!window.crypto || !crypto.subtle) return messaggio("Questo browser non consente l'invio sicuro: aggiornalo o usa un altro browser.");
     try {
+      if (token.length < 30) token = await impronta(token);
       const dati = await rpc("esami_leggi", { p_token: token });
       if (!dati) return messaggio("Link non valido. Controlla di averlo aperto per intero.");
       if (dati.stato === "scaduto") return messaggio("Il link è scaduto: se devi ancora inviare esami, chiedine uno nuovo allo studio.");
