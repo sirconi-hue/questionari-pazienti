@@ -238,7 +238,7 @@
       el("p", { class: "istruzioni", testo: def.testo || "" }),
       esami.length ? el("p", {}, el("strong", { testo: "Esami richiesti: " }), esami.join(", ")) : null,
       dati.ricevuti ? el("p", { class: "tenue", testo: `Lo studio ha già ricevuto ${dati.ricevuti} ${dati.ricevuti === 1 ? "invio" : "invii"} da questo link.` }) : null,
-      el("label", { class: "campo" }, el("span", { testo: "Che cosa invii?" }), quale), campoDescr,
+      el("label", { class: "campo" }, el("span", { testo: "Quale esame stai inviando?" }), quale), campoDescr,
       el("div", { class: "carica-immagini" },
         el("p", { class: "tenue", testo: "Dal computer: inserisci il CD e scegli la cartella (di solito «DICOM»). Dal telefono: scegli il file ZIP ricevuto dal centro, il PDF del referto o la foto. Fino a 750 MB." }),
         el("label", { class: "pulsante-file" }, cartella, "💿 Scegli la cartella del CD"),
