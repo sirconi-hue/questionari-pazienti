@@ -260,7 +260,7 @@
       if (dati.stato !== "aperto") return messaggio("Questo link non è più attivo: per inviare esami contatta lo studio.");
       modulo(dati);
     } catch (e) {
-      messaggio("Servizio momentaneamente non raggiungibile: riprova tra qualche minuto.", "errore");
+      messaggio("Servizio momentaneamente non raggiungibile: riprova tra qualche minuto. (" + (e && e.message || "errore") + ")", "errore");
     }
   })();
 })();

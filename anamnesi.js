@@ -692,7 +692,7 @@
       if (IDONEITA && !dati.definizione.idoneita) return messaggio("Questo questionario non è ancora disponibile: riprova tra qualche minuto.");
       modulo(dati);
     } catch (e) {
-      messaggio("Servizio momentaneamente non raggiungibile: riprova tra qualche minuto.", "errore");
+      messaggio("Servizio momentaneamente non raggiungibile: riprova tra qualche minuto. (" + (e && e.message || "errore") + ")", "errore");
     }
   })();
 })();

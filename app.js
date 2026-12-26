@@ -101,7 +101,7 @@
       if (dati.stato === "scaduto") return messaggio("Il link è scaduto: se devi ancora compilare il questionario, chiedine uno nuovo allo studio.");
       modulo(dati);
     } catch (e) {
-      messaggio("Servizio momentaneamente non raggiungibile: riprova tra qualche minuto.", "errore");
+      messaggio("Servizio momentaneamente non raggiungibile: riprova tra qualche minuto. (" + (e && e.message || "errore") + ")", "errore");
     }
   })();
 })();
