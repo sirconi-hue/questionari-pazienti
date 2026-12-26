@@ -172,6 +172,7 @@
     }
     const manifesto = { v: 1, gruppo: I.gruppo, k: b64(I.chiavi.k), m: b64(I.chiavi.m), nonce: b64(I.chiavi.nonce),
       byte: I.analisi.byte, pezzo: PEZZO, pezzi: I.pezzi, esame: I.esame, descrizione: I.descrizione, nota: I.nota,
+      data: I.data || "", stesso: I.stesso || "",
       zip_originale: !!I.analisi.zip, n_dicom: I.analisi.n_dicom, link: I.analisi.link || "",
       file: I.analisi.zip ? [{ nome: I.analisi.zip.name, byte: I.analisi.zip.size }]
                           : I.analisi.voci.filter(v => v.nome[0] === 70).map(v => ({ nome: v.f.name, byte: v.f.size })) };   // 70 = «F»
@@ -193,6 +194,18 @@
     const campoDescr = el("label", { class: "campo", hidden: esami.length > 0 }, el("span", { testo: "Di quale esame si tratta?" }), descrizione);
     quale.addEventListener("change", () => { campoDescr.hidden = quale.value !== "-1"; });
     const nota = el("textarea", { rows: "2", maxlength: "1000", placeholder: "Facoltativo" });
+    const oggi = new Date().toISOString().slice(0, 10);
+    const dataEsame = el("input", { type: "date", max: oggi, min: "2000-01-01" });
+    // se da questo link è già arrivato qualcosa: complemento di un esame già inviato o esame nuovo?
+    // (l'archivio esterno conta solo gli invii non ancora scaricati dallo studio: si ricorda anche su questo dispositivo)
+    const chiaveLocale = "esami-inviati-" + token.slice(0, 16);
+    let inviatiQui = 0; try { inviatiQui = Number(localStorage.getItem(chiaveLocale)) || 0; } catch (e) { /* navigazione privata */ }
+    const giaInviati = (dati.ricevuti || 0) > 0 || inviatiQui > 0;
+    const sceltaStesso = ["si", "no"].map(v => el("input", { type: "radio", name: "stesso", value: v }));
+    const campoStesso = giaInviati ? el("fieldset", { class: "campo scelta-stesso" },
+      el("legend", { testo: "Hai già inviato degli esami con questo link. Che cosa invii adesso?" }),
+      el("label", { class: "check" }, sceltaStesso[0], " Il referto o altri file di un esame già inviato"),
+      el("label", { class: "check" }, sceltaStesso[1], " Un esame nuovo (per esempio una seconda RM, di un'altra data)")) : null;
     const link = el("input", { type: "url", maxlength: "500", inputmode: "url", autocomplete: "off",
                                placeholder: "https://we.tl/…  oppure Dropbox, Google Drive" });
     function leggiLink() {
@@ -242,14 +255,19 @@
       try { S.link = leggiLink(); aggiorna(); } catch (e) { avviso.textContent = e.message; avviso.hidden = false; link.focus(); return; }
       if (!analisi) { avviso.textContent = "Scegli prima i file da inviare oppure incolla il link per scaricarli."; avviso.hidden = false; return; }
       if (quale.value === "-1" && !descrizione.value.trim()) { avviso.textContent = "Indica di quale esame si tratta."; avviso.hidden = false; descrizione.focus(); return; }
+      if (dataEsame.value && (dataEsame.value > oggi || dataEsame.value < "2000-01-01")) { avviso.textContent = "La data dell'esame non è valida."; avviso.hidden = false; dataEsame.focus(); return; }
+      const stesso = (sceltaStesso.find(r => r.checked) || {}).value || "";
+      if (giaInviati && !stesso) { avviso.textContent = "Indica se è il referto di un esame già inviato o un esame nuovo."; avviso.hidden = false; return; }
       if (!inCorso || inCorso.analisi !== analisi) inCorso = { analisi };
-      Object.assign(inCorso, { esame: Number(quale.value), descrizione: quale.value === "-1" ? descrizione.value.trim() : "", nota: nota.value.trim() });
+      Object.assign(inCorso, { esame: Number(quale.value), descrizione: quale.value === "-1" ? descrizione.value.trim() : "", nota: nota.value.trim(),
+                               data: dataEsame.value || "", stesso });
       pulsante.disabled = true; barra.hidden = false; stato.hidden = false;
       stato.textContent = "Invio in corso: tieni aperta questa pagina…";
       try {
         await invia(inCorso, dati.chiave, f => { barra.firstChild.style.width = `${Math.round(f * 100)}%`;
           stato.textContent = `Invio in corso: ${Math.round(f * 100)}% — tieni aperta questa pagina…`; });
         const nome = quale.value === "-1" ? inCorso.descrizione : esami[Number(quale.value)];
+        try { localStorage.setItem(chiaveLocale, String(inviatiQui + 1)); } catch (e) { /* navigazione privata */ }
         contenuto.replaceChildren(el("div", { class: "fine" },
           el("p", { testo: `Grazie! ${nome ? "«" + nome + "»" : "L'esame"} è stato inviato al medico.` }),
           inCorso.analisi.link && !SERVIZI_LINK.test(new URL(inCorso.analisi.link).hostname)
@@ -269,6 +287,9 @@
       esami.length ? el("p", {}, el("strong", { testo: "Esami richiesti: " }), esami.join(", ")) : null,
       dati.ricevuti ? el("p", { class: "tenue", testo: `Lo studio ha già ricevuto ${dati.ricevuti} ${dati.ricevuti === 1 ? "invio" : "invii"} da questo link.` }) : null,
       el("label", { class: "campo" }, el("span", { testo: "Quale esame stai inviando?" }), quale), campoDescr,
+      campoStesso,
+      el("label", { class: "campo" }, el("span", { testo: "Data in cui hai eseguito l'esame" }), dataEsame,
+        el("small", { class: "tenue", testo: "Facoltativa: se non la ricordi, lasciala vuota." })),
       el("div", { class: "carica-immagini" },
         el("p", { class: "tenue", testo: "Dal computer: inserisci il CD e scegli la cartella (di solito «DICOM»). Dal telefono: scegli il file ZIP ricevuto dal centro, il PDF del referto o la foto. Fino a 750 MB." }),
         el("label", { class: "pulsante-file" }, cartella, "💿 Scegli la cartella del CD"),

@@ -90,3 +90,7 @@ button.piccolo { width: auto; margin: 0; padding: 4px 10px; background: var(--fo
 .voce-livello { flex: 1; height: 8px; border-radius: 4px; background: var(--fondo); overflow: hidden; }
 .voce-livello span { display: block; height: 100%; width: 0; background: var(--accento); }
 .voce-ascolta audio { width: 100%; margin: 6px 0; }
+
+/* invio esami: esame già inviato o nuovo */
+fieldset.scelta-stesso label.check { display: flex; gap: 8px; align-items: flex-start; margin: 8px 0 0; font-weight: 400; }
+fieldset.scelta-stesso input[type=radio] { margin-top: 3px; }
