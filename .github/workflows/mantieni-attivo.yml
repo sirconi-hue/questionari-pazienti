@@ -1,0 +1,29 @@
+# Mantiene attivo il progetto Supabase dei questionari (il piano gratuito va in pausa dopo ~7 giorni senza attività).
+# Ogni 3 giorni GitHub esegue una lettura innocua: chiede un questionario con un codice inesistente, che non
+# corrisponde a nessun paziente. Usa solo l'indirizzo e la chiave pubblica già scritti in config.js: nessun segreto.
+# Nota: nei repository pubblici GitHub sospende le azioni pianificate dopo 60 giorni senza commit; in quel caso
+# manda un'email e basta riattivarla dalla scheda Actions.
+name: Mantieni attivo Supabase
+on:
+  schedule:
+    - cron: "17 6 */3 * *"
+  workflow_dispatch: {}
+permissions:
+  contents: read
+jobs:
+  sveglia:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Lettura di prova
+        run: |
+          URL=$(sed -n 's/.*supabaseUrl: *"\([^"]*\)".*/\1/p' config.js)
+          CHIAVE=$(sed -n 's/.*chiavePubblica: *"\([^"]*\)".*/\1/p' config.js)
+          test -n "$URL" && test -n "$CHIAVE"
+          codice=$(curl -sS -o risposta.txt -w '%{http_code}' --retry 3 --retry-delay 20 \
+            -X POST "$URL/rest/v1/rpc/questionario_leggi" \
+            -H "apikey: $CHIAVE" -H "Content-Type: application/json" \
+            -d '{"p_token":"controllo-attivita"}')
+          echo "Risposta HTTP $codice: $(head -c 200 risposta.txt)"
+          test "$codice" = 200
