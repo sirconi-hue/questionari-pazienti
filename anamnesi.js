@@ -344,6 +344,21 @@
     if (c.length >= 4) c = [c[0], c[2], c[3]];
     return [...c, ...v, "X", "X", "X"].slice(0, 3).join("");
   }
+  // lettura del codice fiscale (data e luogo di nascita) con l'elenco dei comuni, caricato alla prima domanda
+  const CF = window.CodiceFiscale || null;
+  if (CF) CF.carica("comuni_cf.json").catch(() => {});
+  function letturaCf() {
+    const riga = document.querySelector(".cf-letto");
+    if (!riga || !CF) return;
+    const v = normalizzaCf(R.cf);
+    const d = cfValido(v) ? CF.leggi(v) : null;
+    if (!d || d.errore) { riga.hidden = true; return; }
+    const posto = CF.perCodice(d.codiceLuogo);
+    riga.textContent = `Dal codice fiscale: ${d.sesso === "F" ? "nata" : "nato"} il ${d.data.split("-").reverse().join("/")}${posto ? " a " + CF.etichetta(posto) : ""}. Se non è così, il codice è sbagliato.`;
+    riga.hidden = false;
+    const luogo = document.querySelector('input[name="luogo_nascita"]');
+    if (luogo && !luogo.value.trim() && posto) { luogo.value = R.luogo_nascita = CF.etichetta(posto); }
+  }
   const femmina = cf => { const g = cf.slice(9, 11).replace(/[LMNPQRSTUV]/g, x => "LMNPQRSTUV".indexOf(x)); return Number(g) > 40; };
 
   // ------------------------------------------------------------------ elementi del modulo
@@ -362,7 +377,7 @@
   function testo(nome, etichetta, attr) {
     attr = attr || {};
     const campo = el(attr.righe ? "textarea" : "input", Object.assign({ name: nome, rows: attr.righe || null, maxlength: attr.max || 400,
-      oninput: ev => { R[nome] = ev.target.value; if (["cf", "nome", "cognome"].includes(nome)) R._cfConfermato = false; } }, attr.righe ? {} : { type: attr.tipo || "text" }, attr.extra || {}));
+      oninput: ev => { R[nome] = ev.target.value; if (["cf", "nome", "cognome"].includes(nome)) R._cfConfermato = R._luogoConfermato = false; } }, attr.righe ? {} : { type: attr.tipo || "text" }, attr.extra || {}));
     return el("label", { class: "campo" }, el("span", { testo: etichetta }), attr.aiuto ? el("small", { class: "tenue", testo: attr.aiuto }) : null, campo);
   }
   function nrs(nome, domanda) {
@@ -404,7 +419,9 @@
     return { titolo: "Chi sei", corpo: [
         el("p", { class: "istruzioni", testo: DOCUMENTI ? "Indica i tuoi dati, come per la cartella clinica: poi potrai inviare gli esami. I campi con * sono obbligatori."
                                                      : "Rispondi con calma: servono pochi minuti e in visita avremo più tempo per te. Le domande senza risposta si possono saltare." }),
-        testo("cf", "Codice fiscale *", { max: 16, extra: { autocapitalize: "characters", autocomplete: "off", spellcheck: "false" } }),
+        testo("cf", "Codice fiscale *", { max: 16, extra: { autocapitalize: "characters", autocomplete: "off", spellcheck: "false",
+                                                             onchange: () => letturaCf(), onblur: () => letturaCf() } }),
+        el("p", { class: "cf-letto", hidden: true }),
         testo("nome", "Nome *", { max: 80, extra: { autocomplete: "given-name" } }),
         testo("cognome", "Cognome *", { max: 80, extra: { autocomplete: "family-name" } }),
         testo("telefono", DOCUMENTI ? "Telefono *" : "Telefono", { tipo: "tel", max: 30, extra: { autocomplete: "tel" } }),
@@ -416,7 +433,15 @@
           "Ho letto l'informativa *"),
       ], controlla: () => {
         R.cf = normalizzaCf(R.cf);
-        if (!cfValido(R.cf)) return ["cf", "Il codice fiscale non è corretto: controllalo carattere per carattere."];
+        if (R.cf.length !== 16) return ["cf", `Il codice fiscale ha 16 caratteri: ne hai scritti ${R.cf.length}.`];
+        if (!FORMA.test(R.cf)) return ["cf", "Il codice fiscale non è nella forma giusta (6 lettere, 2 cifre, 1 lettera, 2 cifre, 1 lettera, 3 cifre, 1 lettera): controlla di non aver scambiato O e 0, I e 1."];
+        if (!cfValido(R.cf)) return ["cf", "Il codice fiscale non è corretto (l'ultimo carattere non torna): controllalo carattere per carattere sulla tessera sanitaria."];
+        const letto = CF ? CF.leggi(R.cf) : null;
+        if (letto && letto.errore) return ["cf", "Il codice fiscale contiene una data di nascita che non esiste: controllalo sulla tessera sanitaria."];
+        if (letto && CF.elenco() && !CF.perCodice(letto.codiceLuogo) && !R._luogoConfermato) {
+          R._luogoConfermato = true;
+          return ["cf", "Il luogo di nascita indicato nel codice fiscale non risulta: controlla le ultime 5 lettere e cifre. Se è corretto, premi di nuovo «Avanti»."];
+        }
         if (!(R.nome || "").trim() || !(R.cognome || "").trim()) return ["nome", "Indica nome e cognome."];
         if ((codiceCognome(R.cognome) + codiceNome(R.nome)) !== R.cf.slice(0, 6) && !R._cfConfermato) {
           R._cfConfermato = true;

@@ -94,3 +94,5 @@ button.piccolo { width: auto; margin: 0; padding: 4px 10px; background: var(--fo
 /* invio esami: esame già inviato o nuovo */
 fieldset.scelta-stesso label.check { display: flex; gap: 8px; align-items: flex-start; margin: 8px 0 0; font-weight: 400; }
 fieldset.scelta-stesso input[type=radio] { margin-top: 3px; }
+
+.cf-letto { margin: -6px 0 14px; padding: 8px 12px; border-radius: 10px; background: #eef6f3; color: #1d5e4e; font-size: .92rem; }
