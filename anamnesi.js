@@ -7,9 +7,10 @@
   "use strict";
   const C = window.CONFIG_QUESTIONARI;
   const contenuto = document.getElementById("contenuto");
-  // link: …/anamnesi.html#<codice dello studio> (prima visita) oppure #<codice>/idoneita (idoneità non agonistica)
+  // link: …/anamnesi.html#<codice dello studio> (prima visita), #<codice>/idoneita (idoneità non agonistica)
+  // oppure #<codice>/documenti (invio di esami e immagini, anche da chi non è ancora paziente: con l'anagrafica completa)
   const [codice, tipoLink] = decodeURIComponent((location.hash || "").slice(1)).split("/");
-  const IDONEITA = tipoLink === "idoneita";
+  const IDONEITA = tipoLink === "idoneita", DOCUMENTI = tipoLink === "documenti";
 
   function el(tag, attributi, ...figli) {
     const e = document.createElement(tag);
@@ -401,11 +402,12 @@
   // ------------------------------------------------------------------ passi
   function chiSei(dati, extra, dopo) {
     return { titolo: "Chi sei", corpo: [
-        el("p", { class: "istruzioni", testo: "Rispondi con calma: servono pochi minuti e in visita avremo più tempo per te. Le domande senza risposta si possono saltare." }),
+        el("p", { class: "istruzioni", testo: DOCUMENTI ? "Indica i tuoi dati, come per la cartella clinica: poi potrai inviare gli esami. I campi con * sono obbligatori."
+                                                     : "Rispondi con calma: servono pochi minuti e in visita avremo più tempo per te. Le domande senza risposta si possono saltare." }),
         testo("cf", "Codice fiscale *", { max: 16, extra: { autocapitalize: "characters", autocomplete: "off", spellcheck: "false" } }),
         testo("nome", "Nome *", { max: 80, extra: { autocomplete: "given-name" } }),
         testo("cognome", "Cognome *", { max: 80, extra: { autocomplete: "family-name" } }),
-        testo("telefono", "Telefono", { tipo: "tel", max: 30, extra: { autocomplete: "tel" } }),
+        testo("telefono", DOCUMENTI ? "Telefono *" : "Telefono", { tipo: "tel", max: 30, extra: { autocomplete: "tel" } }),
         testo("email", "Email", { tipo: "email", max: 120, extra: { autocomplete: "email" } }),
         extra,
         el("details", { class: "informativa" }, el("summary", { testo: "Informativa sul trattamento dei dati" }),
@@ -582,6 +584,43 @@
     };
   }
 
+  // ------------------------------------------------------------------ invio di esami e immagini (con l'anagrafica)
+  function passiDocumenti(def, dati) {
+    const referti = sezioneReferti(def);
+    return [
+      chiSei(dati, [
+        testo("luogo_nascita", "Luogo di nascita", { max: 80 }),
+        testo("indirizzo", "Indirizzo di residenza", { max: 120, extra: { autocomplete: "street-address" } }),
+        el("div", { class: "due" }, testo("cap", "CAP", { max: 5, extra: { inputmode: "numeric", autocomplete: "postal-code" } }),
+          testo("provincia", "Provincia (sigla)", { max: 2, extra: { autocapitalize: "characters" } })),
+        testo("comune", "Comune di residenza", { max: 80, extra: { autocomplete: "address-level2" } }),
+        testo("societa", "Società sportiva o squadra (se ne fai parte)", { max: 120 }),
+      ], () => {
+        if (!(R.telefono || "").replace(/\D/g, "")) return ["telefono", "Indica un numero di telefono: lo studio potrebbe doverti contattare."];
+        if (R.cap && !/^\d{5}$/.test(R.cap.trim())) return ["cap", "Il CAP è di 5 cifre."];
+      }),
+      { titolo: "Gli esami", corpo: [
+        el("p", { class: "istruzioni", testo: "Scegli il tipo di esame, poi carica il referto (foto o PDF) e, se le hai, le immagini: dal computer la cartella del CD, dal telefono il file ZIP ricevuto dal centro, oppure il link WeTransfer." }),
+        domanda("Che esami invii? *", scelta("esami", def.esami, { multipla: true, poi: () => referti.aggiorna() })),
+        testo("esami_note", "Quale parte del corpo e quando li hai fatti", { righe: 2, aiuto: "es. RM ginocchio destro, 10 dicembre" }),
+        referti,
+        testo("motivo", "Messaggio per il medico (facoltativo)", { righe: 3, max: 2000 }),
+      ], controlla: () => {
+        R.link_immagini = (R.link_immagini || "").trim();
+        if (!(R.esami || []).length) return ["esami", "Scegli il tipo di esame che invii."];
+        if (R.immagini === "link" && !/^https:\/\/[^\s]+\.[^\s]+$/.test(R.link_immagini)) return ["link_immagini", "Il link deve iniziare con https:// (copialo per intero dal messaggio ricevuto)."];
+        if (R.immagini === "carica" && !R.dicom.analisi) return ["immagini", "Scegli la cartella del CD o il file ZIP con le immagini (oppure un'altra risposta)."];
+        if (!R.referti.length && !["link", "carica"].includes(R.immagini)) return ["immagini", "Carica almeno il referto o le immagini (o indica il link per scaricarle)."];
+      } },
+    ];
+  }
+  function risposteDocumenti() {
+    return Object.assign(risposte(), { tipo: "documenti",
+      paziente: { cf: R.cf, nome: (R.nome || "").trim(), cognome: (R.cognome || "").trim(), telefono: R.telefono || "", email: R.email || "",
+                  luogo_nascita: R.luogo_nascita || "", indirizzo: R.indirizzo || "", cap: (R.cap || "").trim(),
+                  provincia: (R.provincia || "").trim(), comune: R.comune || "", societa: R.societa || "" } });
+  }
+
   function risposte() {
     const n = v => (v === undefined || v === "" ? null : Number(v));
     return {
@@ -607,7 +646,7 @@
 
   function modulo(dati) {
     document.getElementById("studio").textContent = dati.studio || "";
-    const elenco = IDONEITA ? passiIdoneita(dati.definizione, dati) : passi(dati.definizione, dati);
+    const elenco = IDONEITA ? passiIdoneita(dati.definizione, dati) : DOCUMENTI ? passiDocumenti(dati.definizione, dati) : passi(dati.definizione, dati);
     const avanzamento = el("div", { class: "avanzamento" }, el("span"));
     const errore = el("p", { class: "errore", hidden: true });
     const sezioni = elenco.map(p => el("section", { class: "passo", hidden: true }, el("h2", { class: "sezione", testo: p.titolo }), p.corpo));
@@ -618,7 +657,7 @@
       attuale = i;
       sezioni.forEach((s, j) => { s.hidden = j !== i; });
       avanzamento.firstChild.style.width = `${(i + 1) / elenco.length * 100}%`;
-      document.getElementById("titolo").textContent = `${IDONEITA ? "Visita di idoneità" : "Prima della visita"} · ${i + 1} di ${elenco.length}`;
+      document.getElementById("titolo").textContent = `${IDONEITA ? "Visita di idoneità" : DOCUMENTI ? "Invio degli esami" : "Prima della visita"} · ${i + 1} di ${elenco.length}`;
       indietro.hidden = i === 0;
       avanti.textContent = i === elenco.length - 1 ? "Invia allo studio" : "Avanti";
       errore.hidden = true;
@@ -663,10 +702,11 @@
           stato.hidden = true;
         }
         avanti.textContent = "Invio…";
-        const esito = await rpc("anamnesi_invia", { p_codice: codice, p_cifrato: await cifra(dati.chiave, IDONEITA ? risposteIdoneita() : risposte()) });
+        const esito = await rpc("anamnesi_invia", { p_codice: codice, p_cifrato: await cifra(dati.chiave, IDONEITA ? risposteIdoneita() : DOCUMENTI ? risposteDocumenti() : risposte()) });
         if (esito === "ok") {
           document.getElementById("titolo").textContent = "Grazie!";
-          return messaggio("Le risposte sono state inviate allo studio. Puoi chiudere questa pagina: ci vediamo in visita.");
+          return messaggio(DOCUMENTI ? "Gli esami sono stati inviati allo studio. Puoi chiudere questa pagina."
+                                     : "Le risposte sono state inviate allo studio. Puoi chiudere questa pagina: ci vediamo in visita.");
         }
         errore.textContent = esito === "troppi" ? "In questo momento lo studio riceve troppi questionari: riprova tra qualche minuto."
                                                 : "Il questionario non è più attivo: chiedi allo studio il nuovo QR code.";
@@ -689,7 +729,8 @@
     try {
       const dati = await rpc("anamnesi_studio", { p_codice: codice });
       if (!dati) return messaggio("Questo QR code non è più attivo: chiedi allo studio quello nuovo.");
-      if (IDONEITA && !dati.definizione.idoneita) return messaggio("Questo questionario non è ancora disponibile: riprova tra qualche minuto.");
+      if ((IDONEITA && !dati.definizione.idoneita) || (DOCUMENTI && !dati.definizione.documenti))
+        return messaggio("Questa pagina non è ancora disponibile: riprova tra qualche minuto.");
       modulo(dati);
     } catch (e) {
       messaggio("Servizio momentaneamente non raggiungibile: riprova tra qualche minuto. (" + (e && e.message || "errore") + ")", "errore");
