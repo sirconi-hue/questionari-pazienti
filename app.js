@@ -37,7 +37,7 @@
   }
 
   function domanda(d, n) {
-    const fs = el("fieldset", { "data-id": d.id }, el("legend", {}, el("span", { class: "numero", testo: n + "." }), d.testo));
+    const fs = el("fieldset", { "data-id": d.id, "data-tipo": d.tipo }, el("legend", {}, el("span", { class: "numero", testo: n + "." }), d.testo));
     const radio = (i, etichetta) => el("label", {}, el("input", { type: "radio", name: d.id, value: String(i) }), etichetta);
     if (d.tipo === "scala") {
       fs.append(el("div", { class: "scala" }, d.opzioni.map((e, i) => radio(i, d.id === "q1" ? e : String(i)))),
@@ -45,10 +45,49 @@
     } else if (d.tipo === "sezioni") {
       d.gruppi.forEach(([titolo, a, b]) => fs.append(el("div", { class: "gruppo", testo: titolo }),
         el("div", { class: "scelte" }, d.opzioni.slice(a, b).map((e, j) => radio(a + j, e.split(": ").slice(1).join(": ") || e)))));
+    } else if (d.tipo === "multipla") {
+      fs.append(el("div", { class: "scelte" }, d.opzioni.map((e, i) =>
+        el("label", {}, el("input", { type: "checkbox", name: d.id, value: String(i) }), e))));
+    } else if (d.tipo === "numero") {
+      fs.append(el("div", { class: "campo" }, el("input", { type: "text", inputmode: "decimal", name: d.id }), " " + (d.unita || "")));
+    } else if (d.tipo === "testo") {
+      fs.append(el("div", { class: "campo" }, el("input", { type: "text", name: d.id, maxlength: "500" })));
     } else {
       fs.append(el("div", { class: "scelte" }, d.opzioni.map((e, i) => radio(i, e))));
     }
     return fs;
+  }
+
+  // risposta di una domanda: indice (scelta), elenco di indici (multipla), numero o testo; null se assente
+  function valore(form, d) {
+    if (d.tipo === "multipla") {
+      const v = [...form.querySelectorAll(`input[name="${d.id}"]:checked`)].map(e => Number(e.value));
+      return v.length ? v : null;
+    }
+    if (d.tipo === "numero" || d.tipo === "testo") {
+      const t = (form.querySelector(`input[name="${d.id}"]`).value || "").trim();
+      if (!t) return null;
+      if (d.tipo === "testo") return t.slice(0, 500);
+      const n = Number(t.replace(",", "."));
+      return Number.isFinite(n) ? n : null;
+    }
+    const s = form.querySelector(`input[name="${d.id}"]:checked`);
+    return s ? Number(s.value) : null;
+  }
+
+  // domande condizionali (LEAF-Q): «se» indica la risposta precedente che le fa comparire
+  function visibile(form, def, d, risposte) {
+    let c = d.se;
+    while (c) {
+      const padre = def.domande.find(x => x.id === c.id);
+      if (padre && !visibile(form, def, padre, risposte)) return false;
+      const v = c.id in risposte ? risposte[c.id] : null;
+      if (c.in && !c.in.includes(v)) return false;
+      if (c.non_in && (v === null || c.non_in.includes(v))) return false;
+      if (c.contiene !== undefined && !(Array.isArray(v) && v.includes(c.contiene))) return false;
+      c = c.e;
+    }
+    return true;
   }
 
   function modulo(dati) {
@@ -67,11 +106,13 @@
     form.append(invia, el("p", { class: "tenue", testo: "Le risposte vengono cifrate sul tuo telefono e può leggerle solo lo studio." }));
     form.addEventListener("submit", async ev => {
       ev.preventDefault();
-      const risposte = {};
-      def.domande.forEach(d => { const s = form.querySelector(`input[name="${d.id}"]:checked`); if (s) risposte[d.id] = Number(s.value); });
-      const mancanti = def.domande.map((d, i) => [d, i + 1]).filter(([d]) => !(d.id in risposte));
-      form.querySelectorAll("fieldset").forEach(f => f.classList.toggle("manca", !(f.dataset.id in risposte)));
-      if (def.tutte_obbligatorie && mancanti.length) {
+      const tutte = leggi(), risposte = {};
+      def.domande.forEach(d => { if (d.id in tutte && visibile(form, def, d, tutte)) risposte[d.id] = tutte[d.id]; });
+      const richieste = def.per_domanda
+        ? def.domande.filter(d => d.obbligatoria !== false && visibile(form, def, d, tutte)) : def.domande;
+      const mancanti = def.domande.map((d, i) => [d, i + 1]).filter(([d]) => richieste.includes(d) && !(d.id in risposte));
+      form.querySelectorAll("fieldset").forEach(f => f.classList.toggle("manca", mancanti.some(([d]) => d.id === f.dataset.id)));
+      if ((def.tutte_obbligatorie || def.per_domanda) && mancanti.length) {
         errore.textContent = "Rispondi a tutte le domande (mancano: " + mancanti.map(m => m[1]).join(", ") + ").";
       } else if (mancanti.length * 2 > def.domande.length) {
         errore.textContent = "Rispondi ad almeno metà delle domande.";
@@ -88,7 +129,19 @@
       }
       errore.hidden = false; errore.scrollIntoView({ block: "center" });
     });
+    const leggi = () => {
+      const r = {};
+      def.domande.forEach(d => { const v = valore(form, d); if (v !== null) r[d.id] = v; });
+      return r;
+    };
+    const aggiorna = () => {
+      const r = leggi();
+      def.domande.forEach(d => { form.querySelector(`fieldset[data-id="${d.id}"]`).hidden = !visibile(form, def, d, r); });
+    };
+    form.addEventListener("change", aggiorna);
+    form.addEventListener("input", aggiorna);
     contenuto.replaceChildren(istr, errore, form);
+    aggiorna();
   }
 
   (async () => {

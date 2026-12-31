@@ -96,3 +96,7 @@ fieldset.scelta-stesso label.check { display: flex; gap: 8px; align-items: flex-
 fieldset.scelta-stesso input[type=radio] { margin-top: 3px; }
 
 .cf-letto { margin: -6px 0 14px; padding: 8px 12px; border-radius: 10px; background: #eef6f3; color: #1d5e4e; font-size: .92rem; }
+/* questionari con domande numeriche, a scelta multipla e condizionali (LEAF-Q) */
+fieldset[hidden] { display: none; }
+fieldset > .campo { margin-top: 10px; }
+fieldset > .campo input { font: inherit; padding: 8px 10px; border: 1px solid var(--bordo); border-radius: 8px; width: min(100%, 320px); }
