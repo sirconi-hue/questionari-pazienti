@@ -18,6 +18,14 @@
   }
   function messaggio(testo, classe) { contenuto.replaceChildren(el("div", { class: classe || "fine" }, el("p", { testo }))); }
 
+  // aperto dalla pagina del link unico (percorso): pulsante per tornare all'elenco
+  function tornaAlPercorso() {
+    let url = null;
+    try { url = sessionStorage.getItem("percorso"); } catch (e) { /* navigazione privata */ }
+    try { if (!url || new URL(url).origin !== location.origin) return; } catch (e) { return; }
+    const a = document.createElement("a"); a.href = url; a.className = "pulsante torna-percorso"; a.textContent = "Torna all'elenco";
+    (document.querySelector("#contenuto .fine") || document.getElementById("contenuto")).append(a);
+  }
   async function rpc(funzione, dati) {
     const r = await fetch(`${C.supabaseUrl}/rest/v1/rpc/${funzione}`, {
       // la chiave pubblicabile (sb_publishable_…) va solo nell'intestazione apikey, non come «Authorization: Bearer»
@@ -120,7 +128,7 @@
         invia.disabled = true; invia.textContent = "Invio…";
         try {
           const esito = await rpc("questionario_invia", { p_token: token, p_cifrato: await cifra(dati.chiave, risposte) });
-          if (esito === "ok") { messaggio("Grazie! Le risposte sono state inviate allo studio. Puoi chiudere questa pagina."); window.scrollTo(0, 0); return; }
+          if (esito === "ok") { messaggio("Grazie! Le risposte sono state inviate allo studio. Puoi chiudere questa pagina."); tornaAlPercorso(); window.scrollTo(0, 0); return; }
           errore.textContent = "Il questionario non è più compilabile (già inviato o scaduto).";
         } catch (e) {
           errore.textContent = "Invio non riuscito: controlla la connessione e riprova. Le risposte restano qui.";
@@ -150,7 +158,7 @@
     try {
       const dati = await rpc("questionario_leggi", { p_token: token });
       if (!dati) return messaggio("Link non valido. Controlla di averlo aperto per intero.");
-      if (dati.stato === "fatto") return messaggio("Questo questionario è già stato compilato. Grazie.");
+      if (dati.stato === "fatto") { messaggio("Questo questionario è già stato compilato. Grazie."); return tornaAlPercorso(); }
       if (dati.stato === "scaduto") return messaggio("Il link è scaduto: se devi ancora compilare il questionario, chiedine uno nuovo allo studio.");
       modulo(dati);
     } catch (e) {

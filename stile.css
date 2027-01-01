@@ -100,3 +100,16 @@ fieldset.scelta-stesso input[type=radio] { margin-top: 3px; }
 fieldset[hidden] { display: none; }
 fieldset > .campo { margin-top: 10px; }
 fieldset > .campo input { font: inherit; padding: 8px 10px; border: 1px solid var(--bordo); border-radius: 8px; width: min(100%, 320px); }
+
+/* pagina del link unico (percorso) */
+.percorso { list-style: none; padding: 0; margin: 16px 0; }
+.voce-percorso { display: flex; gap: 12px; align-items: center; justify-content: space-between; padding: 14px 16px;
+  border: 1px solid #d9dde3; border-radius: 12px; margin-bottom: 10px; background: #fff; }
+.voce-percorso.fatta { background: #f3faf5; border-color: #cfe9d6; }
+.stato-voce { font-size: .85em; padding: 2px 8px; border-radius: 10px; background: #eef0f3; color: #4a5260; white-space: nowrap; }
+.stato-voce.ok { background: #dff3e5; color: #1d6b34; }
+a.pulsante { display: inline-block; padding: 10px 16px; border-radius: 10px; background: #1a73e8; color: #fff; text-decoration: none;
+  font-weight: 600; white-space: nowrap; }
+a.pulsante.secondario { background: #eef0f3; color: #1a1f27; }
+.avanzamento-testo { font-weight: 600; }
+a.torna-percorso { display: inline-block; margin-top: 12px; }

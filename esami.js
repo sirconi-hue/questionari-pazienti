@@ -50,6 +50,13 @@
     const k = await crypto.subtle.encrypt({ name: "RSA-OAEP" }, pubblica, await crypto.subtle.exportKey("raw", aes));
     return JSON.stringify({ v: 1, k: b64(k), iv: b64(iv), c: b64(c) });
   }
+  // aperto dalla pagina del link unico (percorso): pulsante per tornare all'elenco
+  function linkPercorso() {
+    let url = null;
+    try { url = sessionStorage.getItem("percorso"); } catch (e) { /* navigazione privata */ }
+    try { if (!url || new URL(url).origin !== location.origin) return null; } catch (e) { return null; }
+    return el("a", { href: url, class: "pulsante torna-percorso", testo: "Torna all'elenco" });
+  }
   const mb = b => b >= 1e6 ? `${Math.round(b / 1e6)} MB` : `${Math.max(1, Math.round(b / 1e3))} kB`;
 
   // ------------------------------------------------------------------ scelta dei file
@@ -275,7 +282,8 @@
           inCorso.analisi.link && !SERVIZI_LINK.test(new URL(inCorso.analisi.link).hostname)
             ? el("p", { class: "tenue", testo: "Il medico aprirà il link: se richiede una password o un codice, comunicaglielo." }) : null,
           el("p", { class: "tenue", testo: "I file sono cifrati: li può leggere solo lo studio, che li riceve appena il suo computer è acceso." }),
-          el("button", { type: "button", class: "secondario", testo: "Invia un altro esame", onclick: () => modulo(dati) })));
+          el("button", { type: "button", class: "secondario", testo: "Invia un altro esame", onclick: () => modulo(dati) }),
+          linkPercorso()));
         window.scrollTo(0, 0);
       } catch (e) {
         avviso.textContent = /HTTP|fetch|network|Failed|rifiutato \d/i.test(e.message)
