@@ -83,7 +83,7 @@
       if (padre && !visibile(form, def, padre, risposte)) return false;
       const v = c.id in risposte ? risposte[c.id] : null;
       if (c.in && !c.in.includes(v)) return false;
-      if (c.non_in && (v === null || c.non_in.includes(v))) return false;
+      if (c.non_in && (v === null || (Array.isArray(v) && !v.length) || c.non_in.some(x => JSON.stringify(x) === JSON.stringify(v)))) return false;
       if (c.contiene !== undefined && !(Array.isArray(v) && v.includes(c.contiene))) return false;
       c = c.e;
     }
