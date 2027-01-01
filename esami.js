@@ -185,6 +185,7 @@
     const def = dati.definizione || {};
     document.getElementById("studio").textContent = def.studio || "";
     const esami = def.esami || [];
+    const sangue = def.tipo === "sangue";   // link dell'atleta per i referti degli esami del sangue
     const S = { zip: null, dicom: [], documenti: [], ignorati: 0, link: "" };
     let analisi = null, inCorso = null;
     const esito = el("p", { class: "tenue" }), avviso = el("p", { class: "errore", hidden: true });
@@ -204,8 +205,8 @@
     const sceltaStesso = ["si", "no"].map(v => el("input", { type: "radio", name: "stesso", value: v }));
     const campoStesso = giaInviati ? el("fieldset", { class: "campo scelta-stesso" },
       el("legend", { testo: "Hai già inviato degli esami con questo link. Che cosa invii adesso?" }),
-      el("label", { class: "check" }, sceltaStesso[0], " Il referto o altri file di un esame già inviato"),
-      el("label", { class: "check" }, sceltaStesso[1], " Un esame nuovo (per esempio una seconda RM, di un'altra data)")) : null;
+      el("label", { class: "check" }, sceltaStesso[0], sangue ? " Altre pagine di un referto già inviato" : " Il referto o altri file di un esame già inviato"),
+      el("label", { class: "check" }, sceltaStesso[1], sangue ? " Un referto nuovo (di un altro prelievo)" : " Un esame nuovo (per esempio una seconda RM, di un'altra data)")) : null;
     const link = el("input", { type: "url", maxlength: "500", inputmode: "url", autocomplete: "off",
                                placeholder: "https://we.tl/…  oppure Dropbox, Google Drive" });
     function leggiLink() {
@@ -284,12 +285,16 @@
 
     contenuto.replaceChildren(...[
       el("p", { class: "istruzioni", testo: def.testo || "" }),
-      esami.length ? el("p", {}, el("strong", { testo: "Esami richiesti: " }), esami.join(", ")) : null,
+      esami.length && !sangue ? el("p", {}, el("strong", { testo: "Esami richiesti: " }), esami.join(", ")) : null,
       dati.ricevuti ? el("p", { class: "tenue", testo: `Lo studio ha già ricevuto ${dati.ricevuti} ${dati.ricevuti === 1 ? "invio" : "invii"} da questo link.` }) : null,
-      el("label", { class: "campo" }, el("span", { testo: "Quale esame stai inviando?" }), quale), campoDescr,
+      sangue ? null : el("label", { class: "campo" }, el("span", { testo: "Quale esame stai inviando?" }), quale), sangue ? null : campoDescr,
       campoStesso,
-      el("label", { class: "campo" }, el("span", { testo: "Data in cui hai eseguito l'esame" }), dataEsame,
+      el("label", { class: "campo" }, el("span", { testo: sangue ? "Data del prelievo" : "Data in cui hai eseguito l'esame" }), dataEsame,
         el("small", { class: "tenue", testo: "Facoltativa: se non la ricordi, lasciala vuota." })),
+      sangue ? el("div", { class: "carica-immagini" },
+        el("p", { class: "tenue", testo: "Scegli il PDF ricevuto dal laboratorio oppure le foto delle pagine del referto: puoi sceglierne più di uno, anche in più volte." }),
+        el("label", { class: "pulsante-file" }, singoli, "🗂 Scegli PDF o foto"),
+        esito, ricomincia) :
       el("div", { class: "carica-immagini" },
         el("p", { class: "tenue", testo: "Dal computer: inserisci il CD e scegli la cartella (di solito «DICOM»). Dal telefono: scegli il file ZIP ricevuto dal centro, il PDF del referto o la foto. Fino a 750 MB." }),
         el("label", { class: "pulsante-file" }, cartella, "💿 Scegli la cartella del CD"),
