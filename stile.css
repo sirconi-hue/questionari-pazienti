@@ -113,3 +113,9 @@ a.pulsante { display: inline-block; padding: 10px 16px; border-radius: 10px; bac
 a.pulsante.secondario { background: #eef0f3; color: #1a1f27; }
 .avanzamento-testo { font-weight: 600; }
 a.torna-percorso { display: inline-block; margin-top: 12px; }
+.informativa { max-height: 46vh; overflow-y: auto; border: 1px solid var(--fondo); border-radius: 10px; padding: 4px 14px; margin: 12px 0; font-size: .92rem; }
+.informativa h3 { font-size: 1rem; margin: 14px 0 4px; }
+.informativa p { margin: 4px 0; }
+form.modulo-consenso label.check { display: flex; gap: 10px; align-items: flex-start; margin: 10px 0; font-weight: 400; }
+form.modulo-consenso label.check input { margin-top: 4px; flex: none; width: 20px; height: 20px; }
+.obbligatoria { font-weight: 600; }
